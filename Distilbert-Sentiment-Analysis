@@ -1,0 +1,82 @@
+# ==========================================
+# PART 1: Environment Setup & Model Loading
+# ==========================================
+import time
+import pandas as pd
+import numpy as np
+import seaborn as sns
+import matplotlib.pyplot as plt
+from transformers import pipeline
+
+# [span_4](start_span)Set professional plotting style[span_4](end_span)
+sns.set_theme(style="whitegrid", context="talk")
+
+print("Loading Models (DistilBERT & BERT-Base)...")
+# [span_5](start_span)Primary Model: DistilBERT fine-tuned for SST-2[span_5](end_span)
+distil_model = pipeline("sentiment-analysis", model="distilbert-base-uncased-finetuned-sst-2-english")
+
+# [span_6](start_span)Benchmark Model: BERT-Base fine-tuned for SST-2[span_6](end_span)
+bert_model = pipeline("sentiment-analysis", model="textattack/bert-base-uncased-SST-2")
+
+# ==========================================
+# PART 2: The "Tricky Text" Stress-Test Dataset
+# ==========================================
+test_data = [
+    {"text": "I love this phone. It works perfectly.", "category": "Simple Positive"},
+    {"text": "This laptop is terrible and unusable.", "category": "Simple Negative"},
+    {"text": "I don't dislike this product.", "category": "Double Negative"},
+    {"text": "The service was not terrible.", "category": "Negation"},
+    {"text": "This update is fire", "category": "Slang Positive"},
+    [span_7](start_span){"text": "Oh fantastic, my internet is down again.", "category": "Sarcasm"}, #[span_7](end_span)
+    {"text": "Love how the app crashes every five minutes.", "category": "Sarcasm"},
+    [span_8](start_span){"text": "Great job losing my order. Truly impressive.", "category": "Sarcasm"}, #[span_8](end_span)
+    {"text": "It does the job, I guess.", "category": "Weak Positive"},
+    {"text": "Although marketed as innovative, the software fails to impress.", "category": "Qualified Negative"}
+]
+
+# ==========================================
+# PART 3: Comparative Inference Loop
+# ==========================================
+results = []
+print("Running Comparative Inference...")
+
+for item in test_data:
+    # [span_9](start_span)Test DistilBERT[span_9](end_span)
+    start = time.time()
+    d_out = distil_model(item["text"])[0]
+    results.append({
+        "Model": "DistilBERT", "Text": item["text"], "Category": item["category"],
+        "Label": d_out["label"], "Score": d_out["score"], "Time_ms": (time.time() - start) * 1000
+    })
+
+    # [span_10](start_span)Test BERT-Base[span_10](end_span)
+    start = time.time()
+    b_out = bert_model(item["text"])[0]
+    results.append({
+        "Model": "BERT-Base", "Text": item["text"], "Category": item["category"],
+        "Label": b_out["label"], "Score": b_out["score"], "Time_ms": (time.time() - start) * 1000
+    })
+
+df = pd.DataFrame(results)
+
+# ==========================================
+# PART 4: Visualizations (The Output)
+# ==========================================
+fig = plt.figure(figsize=(20, 15))
+gs = fig.add_gridspec(2, 2)
+
+# [span_11](start_span)Visual 1: Heatmap of Confidence Points[span_11](end_span)
+ax1 = fig.add_subplot(gs[0, 0])
+heatmap_data = df.pivot_table(index="Category", columns="Model", values="Score", aggfunc="mean")
+sns.heatmap(heatmap_data, annot=True, fmt=".3f", cmap="RdYlGn", ax=ax1)
+ax1.set_title("Heatmap: Confidence by Category")
+
+# [span_12](start_span)[span_13](start_span)Visual 2: Classification Decisions[span_12](end_span)[span_13](end_span)
+ax2 = fig.add_subplot(gs[1, :])
+sns.countplot(data=df[df["Model"]=="DistilBERT"], x="Category", hue="Label", 
+              palette={"POSITIVE": "#2ecc71", "NEGATIVE": "#e74c3c"}, ax=ax2)
+ax2.set_title("DistilBERT: Classification Decisions")
+plt.xticks(rotation=45)
+
+plt.tight_layout()
+plt.show()
